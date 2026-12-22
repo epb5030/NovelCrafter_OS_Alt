@@ -16,7 +16,7 @@ import { ExportModal } from './components/ExportModal';
 import { AccountModal } from './components/AccountModal';
 import type { AuthorProfile } from './components/AccountModal';
 
-const API_BASE = import.meta.env.DEV ? 'http://localhost:3005/api' : '/api';
+const API_BASE = '/api';
 
 export type ThemeType = 'vintage-typewriter' | 'antique-library' | 'dark-academia' | 'modern-studio';
 
@@ -49,7 +49,7 @@ function App() {
     try {
       const res = await fetch(`${API_BASE}/settings`);
       if (res.ok) {
-        const settings = await res.json();
+        const { settings } = await res.json();
         setActiveProvider(settings.active_provider || 'ollama');
       }
     } catch (err) {

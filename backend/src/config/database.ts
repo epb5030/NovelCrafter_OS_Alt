@@ -3,6 +3,38 @@ import { open, Database } from 'sqlite';
 import path from 'path';
 import fs from 'fs';
 
+const DEFAULT_SETTINGS = [
+  { key: 'openai_api_key', value: '' },
+  { key: 'openai_model', value: 'gpt-4o-mini' },
+  { key: 'anthropic_api_key', value: '' },
+  { key: 'anthropic_model', value: 'claude-3-5-sonnet-20240620' },
+  { key: 'openrouter_api_key', value: '' },
+  { key: 'openrouter_model', value: 'meta-llama/llama-3-8b-instruct:free' },
+  { key: 'gemini_api_key', value: '' },
+  { key: 'gemini_model', value: 'gemini-2.0-flash' },
+  { key: 'ollama_url', value: 'http://localhost:11434' },
+  { key: 'ollama_model', value: 'llama3' },
+  { key: 'ollama_cloud_url', value: '' },
+  { key: 'ollama_cloud_api_key', value: '' },
+  { key: 'ollama_cloud_model', value: 'llama3.3:70b' },
+  { key: 'ollama_cloud_num_ctx', value: '32768' },
+  { key: 'active_provider', value: 'ollama' },
+  // Google & GitHub OAuth Credentials
+  { key: 'google_client_id', value: '' },
+  { key: 'google_client_secret', value: '' },
+  { key: 'github_client_id', value: '' },
+  { key: 'github_client_secret', value: '' },
+  // Style & Prompt Studio Defaults
+  { key: 'writing_pov', value: 'third_limited' }, // 'first_person', 'third_limited', 'third_omniscient', 'second_person'
+  { key: 'writing_tense', value: 'past' }, // 'past', 'present'
+  { key: 'writing_tone', value: 'Balanced Narrative' }, // 'Grimdark & Gritty', 'Lyrical & Atmospheric', 'Fast-Paced Action', 'Humorous & Witty', 'Balanced Narrative'
+  { key: 'writing_custom_rules', value: '' },
+  { key: 'prompt_template_continue', value: '' },
+  { key: 'prompt_template_rewrite', value: '' }
+];
+
+export const SETTING_KEYS = DEFAULT_SETTINGS.map(setting => setting.key);
+
 let dbInstance: Database | null = null;
 
 export async function getDatabase(): Promise<Database> {
@@ -286,37 +318,7 @@ async function initializeSchema(db: Database) {
   }
 
   // Populate default settings (using INSERT OR IGNORE to ensure new keys exist in pre-existing databases)
-  const defaultSettings = [
-    { key: 'openai_api_key', value: '' },
-    { key: 'openai_model', value: 'gpt-4o-mini' },
-    { key: 'anthropic_api_key', value: '' },
-    { key: 'anthropic_model', value: 'claude-3-5-sonnet-20240620' },
-    { key: 'openrouter_api_key', value: '' },
-    { key: 'openrouter_model', value: 'meta-llama/llama-3-8b-instruct:free' },
-    { key: 'gemini_api_key', value: '' },
-    { key: 'gemini_model', value: 'gemini-2.0-flash' },
-    { key: 'ollama_url', value: 'http://localhost:11434' },
-    { key: 'ollama_model', value: 'llama3' },
-    { key: 'ollama_cloud_url', value: '' },
-    { key: 'ollama_cloud_api_key', value: '' },
-    { key: 'ollama_cloud_model', value: 'llama3.3:70b' },
-    { key: 'ollama_cloud_num_ctx', value: '32768' },
-    { key: 'active_provider', value: 'ollama' },
-    // Google & GitHub OAuth Credentials
-    { key: 'google_client_id', value: '' },
-    { key: 'google_client_secret', value: '' },
-    { key: 'github_client_id', value: '' },
-    { key: 'github_client_secret', value: '' },
-    // Style & Prompt Studio Defaults
-    { key: 'writing_pov', value: 'third_limited' }, // 'first_person', 'third_limited', 'third_omniscient', 'second_person'
-    { key: 'writing_tense', value: 'past' }, // 'past', 'present'
-    { key: 'writing_tone', value: 'Balanced Narrative' }, // 'Grimdark & Gritty', 'Lyrical & Atmospheric', 'Fast-Paced Action', 'Humorous & Witty', 'Balanced Narrative'
-    { key: 'writing_custom_rules', value: '' },
-    { key: 'prompt_template_continue', value: '' },
-    { key: 'prompt_template_rewrite', value: '' }
-  ];
-
-  for (const setting of defaultSettings) {
+  for (const setting of DEFAULT_SETTINGS) {
     await db.run('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)', setting.key, setting.value);
   }
 }

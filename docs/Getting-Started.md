@@ -19,7 +19,7 @@ docker compose up -d
 
 3. Open the app in your browser:
 
-- Production (served by backend): http://localhost:3000
+- Production (served by backend): http://localhost:3005
 - Development frontend (Vite): http://localhost:5173 (if running separately)
 
 Local development (run frontend and backend separately):

@@ -31,6 +31,8 @@ COPY --from=frontend-builder /app/frontend/dist ./frontend/dist
 
 EXPOSE 3005
 ENV PORT=3005
+# Reachable from outside the container; the published port decides who can connect
+ENV HOST=0.0.0.0
 ENV DATABASE_DIR=/app/data
 ENV NODE_ENV=production
 

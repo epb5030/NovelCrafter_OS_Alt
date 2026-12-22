@@ -1,15 +1,16 @@
 import express from 'express';
-import cors from 'cors';
-import { getDatabase } from './config/database';
-import { AIService } from './services/ai.service';
+import { getDatabase, SETTING_KEYS } from './config/database';
+import { getAllowedHosts, localAccessOnly } from './middleware/localAccess';
+import { AIService, SENSITIVE_KEYS } from './services/ai.service';
 import { CompilerService } from './services/compiler.service';
 import { SampleTemplateService } from './services/sampleTemplate.service';
 import path from 'path';
 
 const app = express();
-const PORT = process.env.PORT || 3005;
+const PORT = Number(process.env.PORT) || 3005;
+const HOST = process.env.HOST || '127.0.0.1';
 
-app.use(cors());
+app.use(localAccessOnly);
 app.use(express.json({ limit: '50mb' })); // Support larger payloads for book imports/exports
 
 // Initialize Database connection on start (when not running under test)
@@ -1406,36 +1407,40 @@ app.post('/api/scenes/:sceneId/snapshots/:snapshotId/restore', async (req, res) 
 // 5. SETTINGS API
 // ==========================================
 
-// Get settings (returns decrypted values & env override flags)
+// Get settings. Secrets are never returned, only whether each one is set.
 app.get('/api/settings', async (req, res) => {
   try {
-    const db = await getDatabase();
-    const rows = await db.all('SELECT * FROM settings');
-    const settingsObj: Record<string, string> = {};
+    const settings: Record<string, string> = {};
+    const configuredSecrets: Record<string, boolean> = {};
     const envOverrides: Record<string, boolean> = {};
 
-    for (const row of rows) {
-      const val = await AIService.getSetting(row.key);
-      settingsObj[row.key] = val;
-      const envKey = row.key.toUpperCase();
-      envOverrides[row.key] = !!(process.env[envKey] && process.env[envKey]?.trim() !== '');
+    for (const key of SETTING_KEYS) {
+      const value = await AIService.getSetting(key);
+      if (SENSITIVE_KEYS.has(key)) {
+        configuredSecrets[key] = value !== '';
+      } else {
+        settings[key] = value;
+      }
+      envOverrides[key] = !!process.env[key.toUpperCase()]?.trim();
     }
 
-    res.json({
-      settings: settingsObj,
-      envOverrides
-    });
+    res.json({ settings, configuredSecrets, envOverrides });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
 });
 
-// Save settings bulk (encrypts sensitive keys server-side)
+// Save the given settings (encrypts sensitive keys server-side). A blank secret is removed.
 app.post('/api/settings', async (req, res) => {
-  const settingsData = req.body; // Expects object e.g. { openai_api_key: "...", ... }
+  const changes = Object.entries(req.body || {});
+  const unknownKeys = changes.map(([key]) => key).filter(key => !SETTING_KEYS.includes(key));
+  if (unknownKeys.length > 0) {
+    return res.status(400).json({ error: `Unknown settings: ${unknownKeys.join(', ')}` });
+  }
+
   try {
-    for (const [key, value] of Object.entries(settingsData)) {
-      await AIService.saveSetting(key, String(value));
+    for (const [key, value] of changes) {
+      await AIService.saveSetting(key, String(value ?? ''));
     }
     res.json({ success: true, message: 'Settings saved successfully.' });
   } catch (error: any) {
@@ -1445,18 +1450,9 @@ app.post('/api/settings', async (req, res) => {
 
 // 1-Click Clear Stored Keys Endpoint
 app.post('/api/settings/clear-keys', async (req, res) => {
-  const sensitiveKeys = [
-    'openai_api_key',
-    'anthropic_api_key',
-    'openrouter_api_key',
-    'gemini_api_key',
-    'ollama_cloud_api_key',
-    'google_client_secret',
-    'github_client_secret'
-  ];
   try {
     const db = await getDatabase();
-    for (const key of sensitiveKeys) {
+    for (const key of SENSITIVE_KEYS) {
       await db.run('UPDATE settings SET value = "" WHERE key = ?', key);
     }
     res.json({ success: true, message: 'All stored API keys stripped from database.' });
@@ -1587,7 +1583,6 @@ app.post('/api/ai/generate-stream', async (req, res) => {
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');
-  res.setHeader('Access-Control-Allow-Origin', '*');
   res.flushHeaders?.();
 
   const abortController = new AbortController();
@@ -3006,8 +3001,12 @@ app.get('/{*path}', (req, res, next) => {
 
 // Start server (only when not running under test)
 if (process.env.NODE_ENV !== 'test') {
-  app.listen(PORT, () => {
-    console.log(`Server running on port ${PORT}`);
+  app.listen(PORT, HOST, () => {
+    console.log(`Server running on http://${HOST}:${PORT}`);
+    const allowedHosts = getAllowedHosts();
+    if (allowedHosts.length > 0) {
+      console.warn(`Also reachable as: ${allowedHosts.join(', ')}. There is no login, so only do this on a network you trust.`);
+    }
   });
 }
 
