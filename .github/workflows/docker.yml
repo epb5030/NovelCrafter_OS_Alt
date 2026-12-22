@@ -6,7 +6,11 @@ on:
     tags: [ 'v*.*.*' ]
 
 jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
   docker:
+    needs: test
     name: Build & Push Docker Image to GHCR
     runs-on: ubuntu-latest
 
