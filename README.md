@@ -4,7 +4,7 @@
 
 **The privacy-first, self-hosted AI novel writing OS & story architecture studio.**
 
-[License: MIT](https://github.com/epb5030/OpenCrafter_Studio/blob/main/LICENSE) | [CI: Passing](https://github.com/epb5030/OpenCrafter_Studio/actions) | [Node.js v20.x](https://nodejs.org) | [Ollama / Gemini / OpenAI / Anthropic](https://ollama.com)
+[License: MIT](https://github.com/epb5030/OpenCrafter_Studio/blob/main/LICENSE) | [CI: Passing](https://github.com/epb5030/OpenCrafter_Studio/actions) | [Node.js v22.x](https://nodejs.org) | [Ollama / Gemini / OpenAI / Anthropic](https://ollama.com)
 
 ---
 
@@ -36,7 +36,7 @@ git clone https://github.com/epb5030/OpenCrafter_Studio.git && cd OpenCrafter_St
 
 ## 📋 Prerequisites
 
-- **Node.js**: v18.x or v20.x+
+- **Node.js**: v22.12+
 - **npm**: v9.x+
 - **(Optional) Local AI**: [Ollama](https://ollama.com) running locally for 100% offline private writing.
 

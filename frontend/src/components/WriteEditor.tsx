@@ -38,6 +38,7 @@ import { ProseDoctorModal } from './ProseDoctorModal';
 import { BeatExpanderModal } from './BeatExpanderModal';
 import { VoiceDoctorModal } from './VoiceDoctorModal';
 import { DiffViewerModal } from './DiffViewerModal';
+import { SceneDraft } from '../utils/sceneDraft';
 
 interface WriteEditorProps {
   projectId: number;
@@ -60,6 +61,10 @@ export interface SceneSnapshot {
   created_at: string;
 }
 
+const getCurrentWordCount = (text: string) => {
+  return text.trim() ? text.trim().split(/\s+/).filter(Boolean).length : 0;
+};
+
 export const WriteEditor: React.FC<WriteEditorProps> = ({ projectId, apiBase, activeProvider }) => {
   const [elements, setElements] = useState<OutlineElement[]>([]);
   const [codex, setCodex] = useState<CodexEntry[]>([]);
@@ -69,6 +74,8 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({ projectId, apiBase, ac
   const [editorText, setEditorText] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [lastSaved, setLastSaved] = useState<string>('');
+  const [isSceneLoaded, setIsSceneLoaded] = useState(false);
+  const [draftError, setDraftError] = useState('');
   
   // Right Sidebar States
   const [rightTab, setRightTab] = useState<'info' | 'ai' | 'history'>('info');
@@ -121,8 +128,50 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({ projectId, apiBase, ac
   const [isBeatExpanderOpen, setIsBeatExpanderOpen] = useState(false);
   const [isVoiceDoctorOpen, setIsVoiceDoctorOpen] = useState(false);
 
+  const [draft] = useState(() => new SceneDraft({
+    load: async (sceneId) => {
+      const res = await fetch(`${apiBase}/scenes/${sceneId}/content`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      return { content: data.content || '', lastSavedAt: data.last_saved_at };
+    },
+    save: async (sceneId, content) => {
+      const res = await fetch(`${apiBase}/scenes/${sceneId}/content`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      return { lastSavedAt: data.last_saved_at };
+    },
+    onOpen: (sceneId) => {
+      setActiveSceneId(sceneId);
+      setIsSceneLoaded(false);
+      setEditorText('');
+      setLastSaved('');
+      setDraftError('');
+      setSelection('');
+      setPreviewSnapshot(null);
+      setMentionQuery(null);
+    },
+    onLoaded: (_sceneId, content, lastSavedAt) => {
+      setEditorText(content);
+      setIsSceneLoaded(true);
+      setSprintStartWords(getCurrentWordCount(content));
+      if (lastSavedAt) setLastSaved(new Date(lastSavedAt).toLocaleTimeString());
+    },
+    onText: setEditorText,
+    onSaving: setIsSaving,
+    onSaved: (lastSavedAt) => {
+      setLastSaved(new Date(lastSavedAt || new Date()).toLocaleTimeString());
+      setDraftError('');
+    },
+    onError: setDraftError
+  }));
+
   const handleApplyBeatProse = async (generatedProse: string, mode: 'append' | 'replace') => {
-    if (!activeSceneId) return;
+    if (!activeSceneId || !draft.isLoaded(activeSceneId)) return;
     await createPreAISnapshot(activeSceneId, editorText, 'Beat Expander');
     let newText = '';
     if (mode === 'append') {
@@ -131,17 +180,12 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({ projectId, apiBase, ac
     } else {
       newText = generatedProse;
     }
-    setEditorText(newText);
-    await saveSceneContent(activeSceneId, newText);
+    draft.edit(activeSceneId, newText);
+    await draft.flush();
   };
 
   const editorRef = useRef<HTMLTextAreaElement>(null);
-  const autosaveTimeoutRef = useRef<any>(null);
   const sprintIntervalRef = useRef<any>(null);
-
-  const getCurrentWordCount = (text: string) => {
-    return text.trim() ? text.trim().split(/\s+/).filter(Boolean).length : 0;
-  };
 
   // Fetch initial structure
   const fetchStructure = async () => {
@@ -188,35 +232,11 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({ projectId, apiBase, ac
   };
 
   const handleSelectScene = async (sceneId: number) => {
-    if (activeSceneId !== null) {
-      await saveSceneContent(activeSceneId, editorText);
-    }
+    // Chat is not tied to a scene; everything else writes into the one being left
+    if (streamingAction !== 'chat') handleStopAI();
 
-    setActiveSceneId(sceneId);
-    setEditorText('');
-    setLastSaved('');
-    setSelection('');
-    setPreviewSnapshot(null);
-    setMentionQuery(null);
-    
-    try {
-      const res = await fetch(`${apiBase}/scenes/${sceneId}/content`);
-      if (res.ok) {
-        const data = await res.json();
-        const initialText = data.content || '';
-        setEditorText(initialText);
-        if (data.last_saved_at) {
-          setLastSaved(new Date(data.last_saved_at).toLocaleTimeString());
-        }
-
-        if (sprintActive) {
-          setSprintStartWords(getCurrentWordCount(initialText));
-        }
-      }
-      fetchSnapshots(sceneId);
-    } catch (err) {
-      console.error(err);
-    }
+    await draft.open(sceneId);
+    if (draft.isLoaded(sceneId)) fetchSnapshots(sceneId);
   };
 
   // Sprint Timer Countdown effect
@@ -267,7 +287,7 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({ projectId, apiBase, ac
   const handleEditorChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const value = e.target.value;
     const cursorPos = e.target.selectionStart;
-    setEditorText(value);
+    if (!activeSceneId || !draft.edit(activeSceneId, value)) return;
 
     // Update sprint word count delta
     if (sprintActive) {
@@ -292,44 +312,16 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({ projectId, apiBase, ac
     } else {
       setMentionQuery(null);
     }
-
-    if (autosaveTimeoutRef.current) {
-      clearTimeout(autosaveTimeoutRef.current);
-    }
-
-    if (activeSceneId) {
-      setIsSaving(true);
-      autosaveTimeoutRef.current = setTimeout(() => {
-        saveSceneContent(activeSceneId, value);
-      }, 1500);
-    }
   };
 
-  const saveSceneContent = async (sceneId: number, content: string) => {
-    try {
-      const res = await fetch(`${apiBase}/scenes/${sceneId}/content`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setLastSaved(new Date(data.last_saved_at || new Date()).toLocaleTimeString());
-      }
-    } catch (err) {
-      console.error('Failed to autosave:', err);
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
+  // Save pending edits when the editor closes (e.g. on a tab change)
   useEffect(() => {
+    draft.activate();
     return () => {
-      if (autosaveTimeoutRef.current) {
-        clearTimeout(autosaveTimeoutRef.current);
-      }
+      abortControllerRef.current?.abort();
+      draft.dispose();
     };
-  }, []);
+  }, [draft]);
 
   // Text selection listener
   const handleTextSelect = () => {
@@ -363,13 +355,12 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({ projectId, apiBase, ac
     const afterCursor = editorText.substring(cursorPos);
     const newText = `${beforeAt}${entry.name} ${afterCursor}`;
 
-    setEditorText(newText);
+    if (activeSceneId) {
+      draft.edit(activeSceneId, newText);
+      draft.flush();
+    }
     setMentionQuery(null);
     setMentionIndex(-1);
-
-    if (activeSceneId) {
-      saveSceneContent(activeSceneId, newText);
-    }
 
     setTimeout(() => {
       if (editorRef.current) {
@@ -461,7 +452,7 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({ projectId, apiBase, ac
     while (true) {
       if (controller.signal.aborted) {
         reader.cancel();
-        break;
+        throw new DOMException('AI generation stopped', 'AbortError');
       }
 
       const { done, value } = await reader.read();
@@ -493,7 +484,8 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({ projectId, apiBase, ac
 
   // AI ACTIONS (Streaming)
   const handleAIAction = async (action: 'continue' | 'rewrite' | 'summarize') => {
-    if (!activeSceneId) return;
+    if (!activeSceneId || !draft.isLoaded(activeSceneId)) return;
+    const sceneId = activeSceneId;
     setAiLoading(true);
     setAiError('');
     setStreamingAction(action);
@@ -506,25 +498,18 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({ projectId, apiBase, ac
 
     try {
       if (action === 'continue') {
-        await createPreAISnapshot(activeSceneId, editorText, 'Continue');
+        await createPreAISnapshot(sceneId, editorText, 'Continue');
+        // The server prompts with the stored text, so store the latest first
+        if (!(await draft.flush()) || !draft.isLoaded(sceneId)) return;
 
-        const space = editorText.endsWith(' ') || editorText.endsWith('\n') || editorText.length === 0 ? '' : ' ';
-        let currentFullText = editorText + space;
-        setEditorText(currentFullText);
+        if (draft.text && !/[ \n]$/.test(draft.text)) {
+          draft.edit(sceneId, draft.text + ' ');
+        }
 
         await streamAIResponse(
-          {
-            sceneId: activeSceneId,
-            action: 'continue',
-            styleOverrides
-          },
-          (chunk) => {
-            currentFullText += chunk;
-            setEditorText(currentFullText);
-          }
+          { sceneId, action: 'continue', styleOverrides },
+          (chunk) => { draft.edit(sceneId, draft.text + chunk); }
         );
-
-        await saveSceneContent(activeSceneId, currentFullText);
       } else if (action === 'rewrite') {
         if (!selection) {
           alert('Please highlight a block of text in your editor to rewrite.');
@@ -586,6 +571,7 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({ projectId, apiBase, ac
         setAiError(err.message || 'Error running AI action');
       }
     } finally {
+      if (action === 'continue') draft.flush();
       setAiLoading(false);
       setStreamingAction(null);
       abortControllerRef.current = null;
@@ -602,8 +588,8 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({ projectId, apiBase, ac
     const end = editorRef.current.selectionEnd;
     const newText = editorText.substring(0, start) + streamedRewriteResult + editorText.substring(end);
     
-    setEditorText(newText);
-    await saveSceneContent(activeSceneId, newText);
+    draft.edit(activeSceneId, newText);
+    await draft.flush();
     setIsRewriteModalOpen(false);
     setRewriteInstruction('');
     setStreamedRewriteResult('');
@@ -670,8 +656,8 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({ projectId, apiBase, ac
       const start = editorRef.current.selectionStart;
       const end = editorRef.current.selectionEnd;
       const newText = editorText.substring(0, start) + '\n\n' + content + '\n\n' + editorText.substring(end);
-      setEditorText(newText);
-      saveSceneContent(activeSceneId, newText);
+      if (!draft.edit(activeSceneId, newText)) return;
+      draft.flush();
       alert('Prose inserted into manuscript!');
     }
   };
@@ -721,13 +707,16 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({ projectId, apiBase, ac
       return;
     }
 
+    // Save pending edits first, so the server's safety backup includes them
+    if (!draft.isLoaded(activeSceneId) || !(await draft.flush())) return;
+
     try {
       const res = await fetch(`${apiBase}/scenes/${activeSceneId}/snapshots/${snapshotId}/restore`, {
         method: 'POST'
       });
       if (res.ok) {
         const data = await res.json();
-        setEditorText(data.restoredContent);
+        draft.accept(activeSceneId, data.restoredContent);
         setPreviewSnapshot(null);
         fetchSnapshots(activeSceneId);
         alert('Scene successfully restored to historical version!');
@@ -931,7 +920,9 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({ projectId, apiBase, ac
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
                 <div style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  {isSaving ? (
+                  {draftError ? (
+                    <span role="alert" style={{ color: '#f87171' }}>{draftError}</span>
+                  ) : isSaving ? (
                     <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                       <RefreshCw size={11} className="spin" style={{ animation: 'spin 1.5s linear infinite' }} /> Autosaving...
                     </span>
@@ -1043,6 +1034,7 @@ export const WriteEditor: React.FC<WriteEditorProps> = ({ projectId, apiBase, ac
                 <textarea
                   ref={editorRef}
                   value={editorText}
+                  readOnly={!isSceneLoaded}
                   onChange={handleEditorChange}
                   onSelect={handleTextSelect}
                   onKeyDown={handleKeyDown}

@@ -1591,7 +1591,8 @@ app.post('/api/ai/generate-stream', async (req, res) => {
   res.flushHeaders?.();
 
   const abortController = new AbortController();
-  req.on('close', () => {
+  // Not req: its 'close' fires once the body has been read, not on disconnect
+  res.on('close', () => {
     abortController.abort();
   });
 
@@ -2996,7 +2997,7 @@ const frontendBuildPath = path.join(__dirname, '../../frontend/dist');
 app.use(express.static(frontendBuildPath));
 
 // For SPA routing in production, serve index.html for all non-api routes
-app.get('*', (req, res, next) => {
+app.get('/{*path}', (req, res, next) => {
   if (req.path.startsWith('/api')) {
     return next();
   }
