@@ -30,6 +30,7 @@ jobs:
         github.event.pull_request.user.type != 'Bot' &&
         github.actor != 'github-actions[bot]') ||
       (github.event_name != 'pull_request' &&
+        (github.event_name != 'pull_request_review_comment' || github.event.pull_request.head.repo.full_name == github.repository) &&
         contains(github.event.comment.body, '@claude') &&
         contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
     runs-on: ubuntu-latest
@@ -70,13 +71,16 @@ jobs:
           model=sonnet; turns=60; size=small
           if [ -n "$PR" ]; then
             # If the GitHub API call fails, fall back to a normal-size review instead of failing.
-            read -r lines files < <(gh pr view "$PR" -R "$GITHUB_REPOSITORY" --json additions,deletions,changedFiles --jq '"\(.additions + .deletions) \(.changedFiles)"' || true) || true
+            read -r lines files fork < <(gh pr view "$PR" -R "$GITHUB_REPOSITORY" --json additions,deletions,changedFiles,isCrossRepository --jq '"\(.additions + .deletions) \(.changedFiles) \(.isCrossRepository)"' || true) || true
             lines=${lines:-0}; files=${files:-0}
+            # Never run with the token on code from a fork, even when a collaborator asks.
+            if [ "$GITHUB_EVENT_NAME" != "pull_request" ] && [ "${fork:-true}" != "false" ]; then echo "PR #$PR is from a fork (or couldn't be checked): skipping."; echo "skip=true" >> "$GITHUB_OUTPUT"; fi
             if [ "$lines" -gt 1000 ] || [ "$files" -gt 20 ]; then model=opus; turns=200; size=large; fi
             echo "PR #$PR: $lines changed lines in $files files: $size review with $model"
           fi
           { echo "model=$model"; echo "turns=$turns"; } >> "$GITHUB_OUTPUT"
       - uses: anthropics/claude-code-action@v1
+        if: steps.size.outputs.skip != 'true'
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
@@ -87,9 +91,10 @@ jobs:
           claude_args: |
             --model ${{ steps.size.outputs.model }}
             --max-turns ${{ steps.size.outputs.turns }}
-            --allowedTools "Read,Glob,Grep,Edit,Write,MultiEdit,Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(uv sync:*),Bash(uv run pytest:*),Bash(uv run ruff:*),Bash(pytest:*),Bash(pip install -r:*),Bash(python -m pytest:*),Bash(go build:*),Bash(go vet:*),Bash(go test:*),Bash(npm ci),Bash(npm test:*),Bash(npm run test:*),Bash(npm run lint:*),Bash(npm run typecheck:*),Bash(npm run build:*),mcp__github_inline_comment__create_inline_comment"
+            --allowedTools "Read,Glob,Grep,Edit,Write,MultiEdit,Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git add:*),Bash(git commit:*),Bash(git push),Bash(git push origin HEAD),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(uv sync:*),Bash(uv run pytest:*),Bash(uv run ruff:*),Bash(pytest:*),Bash(pip install -r:*),Bash(python -m pytest:*),Bash(go build:*),Bash(go vet:*),Bash(go test:*),Bash(npm ci),Bash(npm --prefix:*),Bash(npm test:*),Bash(npm run test:*),Bash(npm run lint:*),Bash(npm run typecheck:*),Bash(npm run build:*),mcp__github_inline_comment__create_inline_comment"
             --append-system-prompt "You are the code reviewer for this repository. Review only the changes in this PR (git diff origin/<base>...HEAD, base given in the prompt), plus whatever context you need to judge them.
             COVERAGE: start by listing every changed file (git diff --stat origin/<base>...HEAD) and read the full diff of every one. Lockfiles and generated files only need a note, not a line-by-line read. For a large PR (over 1,000 changed lines or 20 files) work area by area (for example server, web, shared code, migrations, tests) and finish each area before starting the next. Do not stop early: the verdict may only be given once every changed file is accounted for. If you run out of turns, say exactly which files you did not review.
+            PROJECT LAYOUT: if the code lives in subdirectories (for example backend/, frontend/), run each one's checks there (npm --prefix <dir> ci, npm --prefix <dir> test, pip install -r <dir>/requirements.txt). If the repository commits build output (for example dist/), run the build before the tests and commit the rebuilt output together with any source fix.
             Look for, in priority order: bugs and wrong behaviour, security problems (secrets, injection, unsafe input handling, overly broad permissions in workflows), data loss, missing error handling at system boundaries, missing or wrong tests for changed behaviour, then clarity.
             FIX what you are confident about: real bugs, security issues, broken or missing tests for the change, obvious typos. Keep each fix minimal and in the PR's existing style. Do not refactor, reformat, rename, add dependencies, or change behaviour the PR author clearly intended. Never modify files under .github/workflows/ or any secrets/config holding credentials; report problems there instead.
             After fixing, run the project's checks if they exist (npm ci, then npm run typecheck and npm test; uv run pytest, or pip install -r requirements.txt then pytest; go vet ./... and go test ./...). Commit each logical fix separately with a message starting with 'review: ' and push to the PR branch. Never push to the base branch, never force-push, never rewrite history.
