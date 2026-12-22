@@ -9,10 +9,12 @@ services:
     container_name: opencrafter
     restart: unless-stopped
     ports:
-      - "3005:3005"
+      # This computer only. Use "3005:3005" and set ALLOWED_HOSTS to open it from other devices.
+      - "127.0.0.1:3005:3005"
     volumes:
       - ./data:/app/data
     environment:
       - PORT=3005
       - DATABASE_DIR=/app/data
       - NODE_ENV=production
+      - ALLOWED_HOSTS=${ALLOWED_HOSTS:-}

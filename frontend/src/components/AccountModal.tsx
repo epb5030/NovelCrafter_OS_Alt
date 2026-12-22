@@ -13,6 +13,8 @@ import {
   Key
 } from 'lucide-react';
 import type { ThemeType } from '../App';
+import { useSettings } from '../hooks/useSettings';
+import { SecretInput } from './SecretInput';
 
 export interface AuthorProfile {
   id: number;
@@ -65,7 +67,13 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   const [saveStatus, setSaveStatus] = useState<string>('');
 
   // Global preferences state
-  const [globalSettings, setGlobalSettings] = useState<Record<string, string>>({});
+  const {
+    settings: globalSettings,
+    update: updateSetting,
+    reload: reloadSettings,
+    save: saveSettings,
+    secret
+  } = useSettings(apiBase);
   const [prefSaveStatus, setPrefSaveStatus] = useState<string>('');
 
   // New Account / Sign in form state
@@ -78,10 +86,10 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   // Fetch active profile and all accounts
   const loadProfileData = async () => {
     try {
-      const [profRes, allRes, setRes] = await Promise.all([
+      const [profRes, allRes] = await Promise.all([
         fetch(`${apiBase}/account/profile`),
         fetch(`${apiBase}/account/profiles`),
-        fetch(`${apiBase}/settings`)
+        reloadSettings()
       ]);
 
       if (profRes.ok) {
@@ -97,11 +105,6 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       if (allRes.ok) {
         const list: AuthorProfile[] = await allRes.json();
         setAllProfiles(list);
-      }
-
-      if (setRes.ok) {
-        const s = await setRes.json();
-        setGlobalSettings(s);
       }
     } catch (err) {
       console.error('Failed to load profile data:', err);
@@ -150,12 +153,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
     e.preventDefault();
     setPrefSaveStatus('Saving...');
     try {
-      const res = await fetch(`${apiBase}/settings`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(globalSettings)
-      });
-      if (!res.ok) throw new Error('Failed to save settings');
+      await saveSettings();
       setPrefSaveStatus('Global preferences saved!');
       setTimeout(() => setPrefSaveStatus(''), 2500);
     } catch (err: any) {
@@ -485,7 +483,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 <label className="label">Default Point of View</label>
                 <select
                   value={globalSettings.writing_pov || 'third_limited'}
-                  onChange={(e) => setGlobalSettings(prev => ({ ...prev, writing_pov: e.target.value }))}
+                  onChange={(e) => updateSetting('writing_pov', e.target.value)}
                   className="input"
                 >
                   <option value="third_limited">Third Person Limited (He/She/They)</option>
@@ -499,7 +497,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 <label className="label">Default Narrative Tense</label>
                 <select
                   value={globalSettings.writing_tense || 'past'}
-                  onChange={(e) => setGlobalSettings(prev => ({ ...prev, writing_tense: e.target.value }))}
+                  onChange={(e) => updateSetting('writing_tense', e.target.value)}
                   className="input"
                 >
                   <option value="past">Past Tense (walked, said, felt)</option>
@@ -513,7 +511,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               <label className="label">Global Story Guidelines (Auto-Injected across all projects)</label>
               <textarea
                 value={globalSettings.writing_custom_rules || ''}
-                onChange={(e) => setGlobalSettings(prev => ({ ...prev, writing_custom_rules: e.target.value }))}
+                onChange={(e) => updateSetting('writing_custom_rules', e.target.value)}
                 className="input"
                 rows={2}
                 placeholder="e.g. Prefer punchy verbs over adverbs, emphasize atmospheric weather, maintain deep character subjectivity..."
@@ -533,7 +531,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   <input
                     type="text"
                     value={globalSettings.google_client_id || ''}
-                    onChange={(e) => setGlobalSettings(prev => ({ ...prev, google_client_id: e.target.value }))}
+                    onChange={(e) => updateSetting('google_client_id', e.target.value)}
                     placeholder="xxxx.apps.googleusercontent.com"
                     className="input"
                     style={{ fontSize: '12px' }}
@@ -541,14 +539,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 </div>
                 <div>
                   <label className="label" style={{ fontSize: '11px' }}>Google Client Secret</label>
-                  <input
-                    type="password"
-                    value={globalSettings.google_client_secret || ''}
-                    onChange={(e) => setGlobalSettings(prev => ({ ...prev, google_client_secret: e.target.value }))}
-                    placeholder="GOCSPX-..."
-                    className="input"
-                    style={{ fontSize: '12px' }}
-                  />
+                  <SecretInput {...secret('google_client_secret')} placeholder="GOCSPX-..." style={{ fontSize: '12px' }} />
                 </div>
               </div>
 
@@ -558,7 +549,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   <input
                     type="text"
                     value={globalSettings.github_client_id || ''}
-                    onChange={(e) => setGlobalSettings(prev => ({ ...prev, github_client_id: e.target.value }))}
+                    onChange={(e) => updateSetting('github_client_id', e.target.value)}
                     placeholder="Ov23li..."
                     className="input"
                     style={{ fontSize: '12px' }}
@@ -566,14 +557,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 </div>
                 <div>
                   <label className="label" style={{ fontSize: '11px' }}>GitHub Client Secret</label>
-                  <input
-                    type="password"
-                    value={globalSettings.github_client_secret || ''}
-                    onChange={(e) => setGlobalSettings(prev => ({ ...prev, github_client_secret: e.target.value }))}
-                    placeholder="ghs_..."
-                    className="input"
-                    style={{ fontSize: '12px' }}
-                  />
+                  <SecretInput {...secret('github_client_secret')} placeholder="ghs_..." style={{ fontSize: '12px' }} />
                 </div>
               </div>
 

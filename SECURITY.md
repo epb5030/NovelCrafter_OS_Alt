@@ -26,6 +26,12 @@ The SQLite database file (**`backend/data/novels.db`**) contains your project pr
 
 ---
 
+## 🌐 Network Access
+
+The API has no login. By default it listens only on this computer, rejects requests from other websites, and never returns stored keys. See "Opening It from Other Devices" in the README before changing `HOST` or `ALLOWED_HOSTS`.
+
+---
+
 ## Supported Versions
 
 | Version | Supported          |

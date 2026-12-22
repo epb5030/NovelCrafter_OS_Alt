@@ -31,7 +31,7 @@ interface PreparedLLMContext {
   systemPrompt: string;
 }
 
-const SENSITIVE_KEYS = new Set([
+export const SENSITIVE_KEYS = new Set([
   'openai_api_key',
   'anthropic_api_key',
   'openrouter_api_key',

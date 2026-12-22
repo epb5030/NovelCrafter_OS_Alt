@@ -18,6 +18,8 @@ import {
   Sparkles
 } from 'lucide-react';
 import type { ThemeType } from '../App';
+import { useSettings } from '../hooks/useSettings';
+import { SecretInput } from './SecretInput';
 
 interface SettingsProps {
   apiBase: string;
@@ -32,7 +34,7 @@ export const Settings: React.FC<SettingsProps> = ({
   activeTheme = 'vintage-typewriter',
   onThemeChange
 }) => {
-  const [settings, setSettings] = useState<Record<string, string>>({});
+  const { settings, update: updateSetting, reload, save, secret } = useSettings(apiBase);
   const [loading, setLoading] = useState(true);
   const [savedMessage, setSavedMessage] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -53,11 +55,7 @@ export const Settings: React.FC<SettingsProps> = ({
   const fetchSettings = async () => {
     try {
       setLoading(true);
-      const res = await fetch(`${apiBase}/settings`);
-      if (res.ok) {
-        const data = await res.json();
-        setSettings(data.settings || data);
-      }
+      await reload();
     } catch (err) {
       console.error('Failed to load settings:', err);
     } finally {
@@ -126,26 +124,16 @@ export const Settings: React.FC<SettingsProps> = ({
     e.preventDefault();
     setSaving(true);
     try {
-      const res = await fetch(`${apiBase}/settings`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(settings)
-      });
-      if (res.ok) {
-        setSavedMessage(true);
-        onSettingsSaved();
-        setTimeout(() => setSavedMessage(false), 3000);
-      }
+      await save();
+      setSavedMessage(true);
+      onSettingsSaved();
+      setTimeout(() => setSavedMessage(false), 3000);
     } catch (err) {
       console.error(err);
       alert('Failed to save settings');
     } finally {
       setSaving(false);
     }
-  };
-
-  const updateSetting = (key: string, value: string) => {
-    setSettings(prev => ({ ...prev, [key]: value }));
   };
 
   if (loading) {
@@ -437,14 +425,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 <label className="label" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Key size={12} style={{ color: 'var(--primary)' }} /> Gemini API Key
                 </label>
-                <input 
-                  type="password" 
-                  value={settings.gemini_api_key || ''} 
-                  onChange={(e) => updateSetting('gemini_api_key', e.target.value)} 
-                  className="input" 
-                  placeholder="AIzaSy..." 
-                  autoComplete="off"
-                />
+                <SecretInput {...secret('gemini_api_key')} placeholder="AIzaSy..." />
                 <span style={{ fontSize: '10px', color: 'var(--text-muted)', marginTop: '4px', display: 'block' }}>
                   Get your free API key from <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noreferrer" style={{ color: 'var(--primary)' }}>Google AI Studio</a>. Keys are encrypted with AES-256-GCM.
                 </span>
@@ -482,14 +463,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 <label className="label" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Key size={12} style={{ color: 'var(--primary)' }} /> OpenAI API Key
                 </label>
-                <input 
-                  type="password" 
-                  value={settings.openai_api_key || ''} 
-                  onChange={(e) => updateSetting('openai_api_key', e.target.value)} 
-                  className="input" 
-                  placeholder="sk-proj-..." 
-                  autoComplete="off"
-                />
+                <SecretInput {...secret('openai_api_key')} placeholder="sk-proj-..." />
                 <span style={{ fontSize: '10px', color: 'var(--text-muted)', marginTop: '4px', display: 'block' }}>
                   Get your API key from <a href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer" style={{ color: 'var(--primary)' }}>platform.openai.com</a>.
                 </span>
@@ -527,14 +501,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 <label className="label" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Key size={12} style={{ color: 'var(--primary)' }} /> Anthropic API Key
                 </label>
-                <input 
-                  type="password" 
-                  value={settings.anthropic_api_key || ''} 
-                  onChange={(e) => updateSetting('anthropic_api_key', e.target.value)} 
-                  className="input" 
-                  placeholder="sk-ant-..." 
-                  autoComplete="off"
-                />
+                <SecretInput {...secret('anthropic_api_key')} placeholder="sk-ant-..." />
                 <span style={{ fontSize: '10px', color: 'var(--text-muted)', marginTop: '4px', display: 'block' }}>
                   Get your API key from <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer" style={{ color: 'var(--primary)' }}>Anthropic Console</a>.
                 </span>
@@ -572,14 +539,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 <label className="label" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Key size={12} style={{ color: 'var(--primary)' }} /> OpenRouter API Key
                 </label>
-                <input 
-                  type="password" 
-                  value={settings.openrouter_api_key || ''} 
-                  onChange={(e) => updateSetting('openrouter_api_key', e.target.value)} 
-                  className="input" 
-                  placeholder="sk-or-v1-..." 
-                  autoComplete="off"
-                />
+                <SecretInput {...secret('openrouter_api_key')} placeholder="sk-or-v1-..." />
                 <span style={{ fontSize: '10px', color: 'var(--text-muted)', marginTop: '4px', display: 'block' }}>
                   Get your unified key from <a href="https://openrouter.ai/keys" target="_blank" rel="noreferrer" style={{ color: 'var(--primary)' }}>OpenRouter.ai</a>.
                 </span>

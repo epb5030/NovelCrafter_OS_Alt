@@ -4,7 +4,7 @@
 
 **The privacy-first, self-hosted AI novel writing OS & story architecture studio.**
 
-[License: MIT](https://github.com/epb5030/OpenCrafter_Studio/blob/main/LICENSE) | [CI: Passing](https://github.com/epb5030/OpenCrafter_Studio/actions) | [Node.js v20.x](https://nodejs.org) | [Ollama / Gemini / OpenAI / Anthropic](https://ollama.com)
+[License: MIT](https://github.com/epb5030/OpenCrafter_Studio/blob/main/LICENSE) | [CI: Passing](https://github.com/epb5030/OpenCrafter_Studio/actions) | [Node.js v22.x](https://nodejs.org) | [Ollama / Gemini / OpenAI / Anthropic](https://ollama.com)
 
 ---
 
@@ -26,6 +26,15 @@ git clone https://github.com/epb5030/OpenCrafter_Studio.git && cd OpenCrafter_St
 > The SQLite database file (**`backend/data/novels.db`**) stores your project manuscript prose, codex lore entries, plot matrix items, and configured studio settings.
 > **NEVER commit `backend/data/` or `*.db` to git repositories or push them to public GitHub repos.**
 
+### Opening It from Other Devices
+
+OpenCrafter has no login, so by default it only accepts connections from the computer it runs on. To use it from other devices on a network you trust, set these environment variables:
+
+- `HOST=0.0.0.0`: listen on every network. The Docker image already does this; change the port mapping in `docker-compose.yml` to `"3005:3005"` instead.
+- `ALLOWED_HOSTS=nas.local,192.168.1.20`: the names or IP addresses you type into the browser.
+
+Anyone who can reach it can read and change everything. Don't expose it to the internet without a login in front, such as an authenticating reverse proxy.
+
 ### Key Management Best Practices
 
 - **Environment Variable Priority**: Set API keys (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `OLLAMA_CLOUD_API_KEY`) in `.env` to override SQLite settings.
@@ -36,7 +45,7 @@ git clone https://github.com/epb5030/OpenCrafter_Studio.git && cd OpenCrafter_St
 
 ## 📋 Prerequisites
 
-- **Node.js**: v18.x or v20.x+
+- **Node.js**: v22.12+
 - **npm**: v9.x+
 - **(Optional) Local AI**: [Ollama](https://ollama.com) running locally for 100% offline private writing.
 

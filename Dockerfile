@@ -1,5 +1,5 @@
 # Build frontend static files
-FROM node:20-slim AS frontend-builder
+FROM node:22-slim AS frontend-builder
 WORKDIR /app/frontend
 COPY frontend/package*.json ./
 RUN npm install
@@ -7,7 +7,7 @@ COPY frontend ./
 RUN npm run build
 
 # Build backend code
-FROM node:20-slim AS backend-builder
+FROM node:22-slim AS backend-builder
 WORKDIR /app/backend
 COPY backend/package*.json ./
 RUN npm install
@@ -15,7 +15,7 @@ COPY backend ./
 RUN npm run build
 
 # Final run image
-FROM node:20-slim
+FROM node:22-slim
 WORKDIR /app
 
 # Create directory for persistent SQLite database
@@ -31,6 +31,8 @@ COPY --from=frontend-builder /app/frontend/dist ./frontend/dist
 
 EXPOSE 3005
 ENV PORT=3005
+# Reachable from outside the container; the published port decides who can connect
+ENV HOST=0.0.0.0
 ENV DATABASE_DIR=/app/data
 ENV NODE_ENV=production
 

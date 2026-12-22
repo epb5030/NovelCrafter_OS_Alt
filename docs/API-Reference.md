@@ -32,8 +32,8 @@ Analysis & Tools
 - POST /api/projects/:projectId/matrix/auto-populate — scan scenes to auto-populate scene-character matrix
 
 Settings
-- GET /api/settings — read saved settings
-- POST /api/settings — write settings (bulk insert/update)
+- GET /api/settings — read settings; for keys and secrets, only whether each is set (`configuredSecrets`)
+- POST /api/settings — write the given settings; a blank secret is removed, unknown names are rejected
 
 Notes
 - Many endpoints expect `projectId` and will update `projects.updated_at` on changes.
