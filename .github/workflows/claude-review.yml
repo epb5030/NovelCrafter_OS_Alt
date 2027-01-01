@@ -57,7 +57,7 @@ jobs:
         if: hashFiles('requirements*.txt', '*/requirements*.txt') != '' && hashFiles('uv.lock') == ''
         with:
           python-version: "3.12"
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         if: hashFiles('go.mod') != ''
         with:
           go-version-file: go.mod
